@@ -20,9 +20,9 @@ The repository includes the MIT-licensed [JavaScript-MD5 library](https://github
 | `public/js/code.js` | Login, cookies, logout, and API requests |
 | `public/js/md5.js` | Third-party MD5 library |
 | `docs/uml/` | Use case, activity, and class diagram sources and renders |
-| `.github/workflows/lint.yml` | Automated HTML, CSS, and JavaScript lint checks |
-| `.github/workflows/test.yml` | Automated unit tests |
-| `tests/code.test.js` | Unit tests for the browser code in `code.js` |
+| `.github/workflows/lint.yml` | CI workflow: HTML, CSS, and JavaScript lint checks, unit tests, and API integration tests |
+| `tests/code.test.js` | Front-end unit tests for `code.js` |
+| `tests/api.integration.test.js` | Integration tests for the PHP API endpoints |
 | `.htmlhintrc` | HTMLHint rules |
 | `.stylelintrc.json` | Stylelint rules |
 | `eslint.config.cjs` | ESLint rules |
@@ -91,7 +91,7 @@ npm run lint
 
 Stylelint extends the standard configuration. Its ID naming rule accepts the application's existing camelCase and hyphenated IDs. ESLint applies the recommended rules and browser globals. Application JavaScript also requires strict equality, block-scoped declarations, and `const` for bindings that are not reassigned. The exported-function comment identifies the handlers called by the HTML pages. The MD5 library retains its upstream directives and CommonJS/AMD compatibility.
 
-The `Lint` workflow runs on every push and pull request. Its matrix creates separate HTML, CSS, and JavaScript jobs, each using Node.js 22 and `npm ci`. A failure in one job does not cancel the other checks. All three jobs must pass. ESLint and Stylelint treat warnings as failures. Lint results appear in the Actions logs; the workflow does not create or upload lint reports.
+The lint jobs in the `CI` workflow run on every push and pull request. Their matrix creates separate HTML, CSS, and JavaScript jobs, each using Node.js 22 and `npm ci`. A failure in one job does not cancel the other checks. All three jobs must pass. ESLint and Stylelint treat warnings as failures. Lint results appear in the Actions logs; the workflow does not create or upload lint reports.
 
 The workflow also supports manual dispatch after it is present on the default branch.
 
@@ -114,7 +114,13 @@ The tests use the Node.js built-in test runner and need no extra packages. `test
 | Add color | The request carries the color and the user ID from the cookie; success shows the confirmation message |
 | Search | The request carries the search text and user ID; results are joined one per line; an empty result leaves the list empty |
 
-The `Test` workflow runs on every push and pull request, with Node.js 22 and `npm ci`, then `npm test`. A failing test fails the job. Results appear in the Actions logs; the workflow does not create or upload test reports. The PHP endpoints and database are not covered by these tests.
+`tests/api.integration.test.js` sends real JSON requests to `Login.php`, `AddColor.php`, and `SearchColors.php` and checks the response fields and values: a valid login, a rejected login, adding a color and finding it by partial name, and a search with no matches. It needs a running PHP server connected to a MySQL database with the schema loaded and a test user, so it runs in CI:
+
+```sh
+npm run test:integration
+```
+
+The `CI` workflow runs on every push and pull request. It has three lint jobs, a unit test job, and an integration test job. The integration job starts a MySQL 8.0 service, loads `database/schema.sql`, creates a CI-only database account and test user, copies the endpoints into a `LAMPAPI/` folder served by PHP's built-in server, and runs the integration tests against it. The CI database values exist only in the workflow and are not used by any deployment. Node.js runs only the test tools; the API under test runs on PHP and MySQL. A failing test fails its job. Results appear in the Actions logs; the workflow does not create or upload test reports.
 
 ## Current limitations
 

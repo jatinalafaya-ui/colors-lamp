@@ -1,4 +1,4 @@
-name: Lint
+name: CI
 
 on:
   push:
@@ -29,3 +29,89 @@ jobs:
         run: npm ci
       - name: Check ${{ matrix.language }} files
         run: npm run lint:${{ matrix.language }}
+
+  unit-tests:
+    name: Front-end unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js for test tools
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install test tools
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+
+  integration-tests:
+    name: API integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_ROOT_PASSWORD: ci-root-only
+      DB_APP_USER: colors_ci
+      DB_APP_PASSWORD: ci-app-only
+      TEST_LOGIN: ciuser
+      TEST_PASSWORD: ci-login-only
+      API_BASE: http://127.0.0.1:8000/LAMPAPI
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up PHP with mysqli
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: none
+      - name: Set up Node.js for test tools
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install test tools
+        run: npm ci
+      - name: Create database and test user
+        run: |
+          mysql -h 127.0.0.1 -uroot -p"$DB_ROOT_PASSWORD" < database/schema.sql
+          mysql -h 127.0.0.1 -uroot -p"$DB_ROOT_PASSWORD" COP4331 <<SQL
+          CREATE USER '$DB_APP_USER'@'%' IDENTIFIED BY '$DB_APP_PASSWORD';
+          GRANT SELECT, INSERT ON COP4331.* TO '$DB_APP_USER'@'%';
+          INSERT INTO Users (FirstName, LastName, Login, Password) VALUES ('Test', 'User', '$TEST_LOGIN', '$TEST_PASSWORD');
+          SQL
+      - name: Start PHP API server
+        run: |
+          mkdir -p ci-site/LAMPAPI
+          cp api/AddColor.php api/Login.php api/SearchColors.php ci-site/LAMPAPI/
+          cat > ci-site/LAMPAPI/config.php <<PHP
+          <?php
+          define('DB_HOST', '127.0.0.1');
+          define('DB_USER', '$DB_APP_USER');
+          define('DB_PASS', '$DB_APP_PASSWORD');
+          define('DB_NAME', 'COP4331');
+          PHP
+          php -S 127.0.0.1:8000 -t ci-site > php-server.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -s -o /dev/null http://127.0.0.1:8000/ && break
+            sleep 1
+          done
+      - name: Run API integration tests
+        run: npm run test:integration
+      - name: Show PHP server log
+        if: failure()
+        run: cat php-server.log

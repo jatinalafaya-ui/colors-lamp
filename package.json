@@ -8,7 +8,8 @@
     "lint:html": "htmlhint \"public/**/*.html\"",
     "lint:css": "stylelint \"public/**/*.css\" --max-warnings 0",
     "lint:js": "eslint \"public/**/*.js\" --max-warnings 0",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test \"tests/**/code.test.js\"",
+    "test:integration": "node --test \"tests/**/*.integration.test.js\""
   },
   "engines": {
     "node": ">=22.14.0"
