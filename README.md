@@ -21,10 +21,12 @@ The repository includes the MIT-licensed [JavaScript-MD5 library](https://github
 | `public/js/md5.js` | Third-party MD5 library |
 | `docs/uml/` | Use case, activity, and class diagram sources and renders |
 | `.github/workflows/lint.yml` | Automated HTML, CSS, and JavaScript lint checks |
+| `.github/workflows/test.yml` | Automated unit tests |
+| `tests/code.test.js` | Unit tests for the browser code in `code.js` |
 | `.htmlhintrc` | HTMLHint rules |
 | `.stylelintrc.json` | Stylelint rules |
 | `eslint.config.cjs` | ESLint rules |
-| `package.json` | Development dependencies and lint commands |
+| `package.json` | Development dependencies, lint commands, and test command |
 | `package-lock.json` | Locked development dependency versions |
 
 ## Application behavior
@@ -92,6 +94,27 @@ Stylelint extends the standard configuration. Its ID naming rule accepts the app
 The `Lint` workflow runs on every push and pull request. Its matrix creates separate HTML, CSS, and JavaScript jobs, each using Node.js 22 and `npm ci`. A failure in one job does not cancel the other checks. All three jobs must pass. ESLint and Stylelint treat warnings as failures. Lint results appear in the Actions logs; the workflow does not create or upload lint reports.
 
 The workflow also supports manual dispatch after it is present on the default branch.
+
+## Automated testing
+
+From the repository root, install the locked development dependencies and run the tests:
+
+```sh
+npm ci
+npm test
+```
+
+The tests use the Node.js built-in test runner and need no extra packages. `tests/code.test.js` loads `public/js/code.js` into an isolated context with a stub page, cookie, and `XMLHttpRequest`, so no browser, Apache, PHP, or MySQL server is needed. The tests cover:
+
+| Area | Checked behavior |
+|---|---|
+| Login | Request method, URL, header, and JSON body; rejected credentials show the error and do not redirect; a successful login stores the cookie and opens `color.html`; non-200 responses are ignored |
+| Session | `readCookie` shows the logged-in name, or redirects to `index.html` when the user ID is missing |
+| Logout | The cookie is expired and the browser returns to `index.html` |
+| Add color | The request carries the color and the user ID from the cookie; success shows the confirmation message |
+| Search | The request carries the search text and user ID; results are joined one per line; an empty result leaves the list empty |
+
+The `Test` workflow runs on every push and pull request, with Node.js 22 and `npm ci`, then `npm test`. A failing test fails the job. Results appear in the Actions logs; the workflow does not create or upload test reports. The PHP endpoints and database are not covered by these tests.
 
 ## Current limitations
 
